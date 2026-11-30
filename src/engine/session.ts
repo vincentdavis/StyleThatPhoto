@@ -1,7 +1,7 @@
 import * as ort from 'onnxruntime-web'
 
 // Serve the ort wasm/jsep binaries locally (copied by vite-plugin-static-copy).
-ort.env.wasm.wasmPaths = '/ort/'
+ort.env.wasm.wasmPaths = import.meta.env.BASE_URL + 'ort/'
 // Single-threaded WASM: reliable everywhere and needs no cross-origin isolation
 // (COOP/COEP), which would otherwise break loading cross-origin resources in
 // production. WebGPU is the fast path where the browser supports it.
