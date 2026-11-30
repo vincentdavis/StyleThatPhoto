@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { stylize, runFilter, type StylizeResult } from './engine/stylize'
 import { STYLES } from './styles/gallery'
 import { FILTERS } from './styles/filters'
+import { ART_STYLES } from './styles/art'
 import {
   ADJUST_CONTROLS,
   NO_ADJUST,
@@ -16,7 +17,11 @@ const QUALITY = [
   { id: 'high', name: 'High', maxSize: 1152 },
 ]
 
-type Selection = { kind: 'style' | 'filter'; id: string }
+type Selection =
+  | { kind: 'style'; id: string }
+  | { kind: 'filter'; id: string }
+  | { kind: 'art'; id: string }
+  | { kind: 'custom' }
 
 export default function App() {
   const [img, setImg] = useState<HTMLImageElement | null>(null)
@@ -26,13 +31,12 @@ export default function App() {
   const [busy, setBusy] = useState(false)
   const [status, setStatus] = useState('')
   const [sel, setSel] = useState<Selection>({ kind: 'style', id: STYLES[0].id })
+  const [customStyle, setCustomStyle] = useState<HTMLImageElement | null>(null)
   const [qualityId, setQualityId] = useState('standard')
+  const arbWarmed = useRef(false)
 
   const maxSize = QUALITY.find((q) => q.id === qualityId)!.maxSize
-  const effectName =
-    sel.kind === 'style'
-      ? STYLES.find((s) => s.id === sel.id)?.name
-      : FILTERS.find((f) => f.id === sel.id)?.name
+  const effectName = nameFor(sel)
 
   const select = (next: Selection) => {
     setSel(next)
@@ -50,18 +54,37 @@ export default function App() {
     el.src = URL.createObjectURL(file)
   }
 
+  const onStyleUpload = (file: File) => {
+    const el = new Image()
+    el.onload = () => {
+      setCustomStyle(el)
+      select({ kind: 'custom' })
+    }
+    el.src = URL.createObjectURL(file)
+  }
+
   const run = async () => {
     if (!img) return
     setBusy(true)
-    setStatus('Working…')
     try {
       let res: StylizeResult
       if (sel.kind === 'style') {
-        const style = STYLES.find((s) => s.id === sel.id)!
-        res = await stylize(img, style.model, { maxSize })
+        setStatus('Stylizing…')
+        res = await stylize(img, STYLES.find((s) => s.id === sel.id)!.model, { maxSize })
+      } else if (sel.kind === 'filter') {
+        setStatus('Applying…')
+        res = await runFilter(img, FILTERS.find((f) => f.id === sel.id)!.apply, { maxSize })
       } else {
-        const filter = FILTERS.find((f) => f.id === sel.id)!
-        res = await runFilter(img, filter.apply, { maxSize })
+        const styleEl =
+          sel.kind === 'custom' ? customStyle : await loadImage(ART_STYLES.find((a) => a.id === sel.id)!.url)
+        if (!styleEl) {
+          setStatus('Pick or upload a style image first')
+          return
+        }
+        setStatus(arbWarmed.current ? 'Stylizing…' : 'Loading art model (first run ~10s)…')
+        const { stylizeArbitrary } = await import('./engine/arbitrary')
+        res = await stylizeArbitrary(img, styleEl, { maxSize })
+        arbWarmed.current = true
       }
       setResult(res)
       setStrength(1)
@@ -82,11 +105,13 @@ export default function App() {
       if (!blob) return
       const a = document.createElement('a')
       a.href = URL.createObjectURL(blob)
-      a.download = `stylethatphoto-${sel.id}.png`
+      a.download = `stylethatphoto-${'id' in sel ? sel.id : 'custom'}.png`
       a.click()
       URL.revokeObjectURL(a.href)
     }, 'image/png')
   }
+
+  const artActiveId = sel.kind === 'art' ? sel.id : sel.kind === 'custom' ? '__custom' : null
 
   return (
     <div className="app">
@@ -114,6 +139,15 @@ export default function App() {
               onPick={(id) => select({ kind: 'filter', id })}
               disabled={busy}
             />
+            <ArtRow
+              label="Art styles"
+              items={ART_STYLES}
+              activeId={artActiveId}
+              custom={customStyle}
+              onPick={(id) => select(id === '__custom' ? { kind: 'custom' } : { kind: 'art', id })}
+              onUpload={onStyleUpload}
+              disabled={busy}
+            />
           </div>
 
           <div className="row" style={{ margin: '14px 0 12px' }}>
@@ -122,11 +156,7 @@ export default function App() {
             </button>
             <label className="quality">
               <span className="sub" style={{ margin: 0 }}>Quality</span>
-              <select
-                value={qualityId}
-                onChange={(e) => setQualityId(e.target.value)}
-                disabled={busy}
-              >
+              <select value={qualityId} onChange={(e) => setQualityId(e.target.value)} disabled={busy}>
                 {QUALITY.map((q) => (
                   <option key={q.id} value={q.id}>
                     {q.name} · {q.maxSize}px
@@ -191,6 +221,13 @@ export default function App() {
   )
 }
 
+function nameFor(sel: Selection): string {
+  if (sel.kind === 'style') return STYLES.find((s) => s.id === sel.id)?.name ?? ''
+  if (sel.kind === 'filter') return FILTERS.find((f) => f.id === sel.id)?.name ?? ''
+  if (sel.kind === 'art') return ART_STYLES.find((a) => a.id === sel.id)?.name ?? ''
+  return 'Your style'
+}
+
 function ChipRow({
   label,
   items,
@@ -218,6 +255,70 @@ function ChipRow({
             {it.name}
           </button>
         ))}
+      </div>
+    </div>
+  )
+}
+
+function ArtRow({
+  label,
+  items,
+  activeId,
+  custom,
+  onPick,
+  onUpload,
+  disabled,
+}: {
+  label: string
+  items: { id: string; name: string; artist: string; url: string }[]
+  activeId: string | null
+  custom: HTMLImageElement | null
+  onPick: (id: string) => void
+  onUpload: (f: File) => void
+  disabled: boolean
+}) {
+  const fileRef = useRef<HTMLInputElement>(null)
+  return (
+    <div className="chip-row art-row">
+      <span className="sub chip-row-label">{label}</span>
+      <div className="art-tiles">
+        {items.map((a) => (
+          <button
+            key={a.id}
+            className={'art-tile' + (a.id === activeId ? ' active' : '')}
+            onClick={() => onPick(a.id)}
+            disabled={disabled}
+            title={`${a.name} — ${a.artist}`}
+          >
+            <img src={a.url} alt={a.name} />
+            <span>{a.name}</span>
+          </button>
+        ))}
+        {custom && (
+          <button
+            className={'art-tile' + (activeId === '__custom' ? ' active' : '')}
+            onClick={() => onPick('__custom')}
+            disabled={disabled}
+            title="Your uploaded style"
+          >
+            <img src={custom.src} alt="your style" />
+            <span>Yours</span>
+          </button>
+        )}
+        <button className="art-tile upload" onClick={() => fileRef.current?.click()} disabled={disabled}>
+          <span className="plus">＋</span>
+          <span>Upload</span>
+          <input
+            ref={fileRef}
+            type="file"
+            accept="image/*"
+            hidden
+            onChange={(e) => {
+              const f = e.target.files?.[0]
+              if (f) onUpload(f)
+            }}
+          />
+        </button>
       </div>
     </div>
   )
@@ -306,6 +407,15 @@ function Dropzone({ onFile }: { onFile: (f: File) => void }) {
 
 // --- helpers ---
 
+function loadImage(src: string): Promise<HTMLImageElement> {
+  return new Promise((res, rej) => {
+    const i = new Image()
+    i.onload = () => res(i)
+    i.onerror = () => rej(new Error('failed to load ' + src))
+    i.src = src
+  })
+}
+
 /** Per-pixel blend of styled over original by strength, then adjustments. */
 function composeData(result: StylizeResult, strength: number, adjust: Adjustments): ImageData {
   const { original, styled } = result
@@ -341,7 +451,13 @@ function formatVal(value: number, center: number): string {
   return Math.round(value * 100) + '%'
 }
 
-// Dev-only hook so the pipeline can be exercised from the console.
+// Dev-only hooks so the pipeline can be exercised from the console.
 if (import.meta.env.DEV) {
-  ;(window as unknown as Record<string, unknown>).sttStylize = stylize
+  const w = window as unknown as Record<string, unknown>
+  w.sttStylize = stylize
+  w.sttArbitrary = async (content: unknown, style: unknown, opts: unknown) => {
+    const { stylizeArbitrary } = await import('./engine/arbitrary')
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    return stylizeArbitrary(content as any, style as any, opts as any)
+  }
 }
