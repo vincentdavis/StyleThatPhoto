@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { stylize, runFilter, type StylizeResult } from './engine/stylize'
 import { STYLES } from './styles/gallery'
+import { CARTOON_STYLES } from './styles/cartoon'
 import { FILTERS } from './styles/filters'
 import { ART_STYLES } from './styles/art'
 import {
@@ -19,6 +20,7 @@ const QUALITY = [
 
 type Selection =
   | { kind: 'style'; id: string }
+  | { kind: 'cartoon'; id: string }
   | { kind: 'filter'; id: string }
   | { kind: 'art'; id: string }
   | { kind: 'custom' }
@@ -71,6 +73,12 @@ export default function App() {
       if (sel.kind === 'style') {
         setStatus('Stylizing…')
         res = await stylize(img, STYLES.find((s) => s.id === sel.id)!.model, { maxSize })
+      } else if (sel.kind === 'cartoon') {
+        setStatus('Cartooning…')
+        res = await stylize(img, CARTOON_STYLES.find((c) => c.id === sel.id)!.model, {
+          maxSize,
+          norm: 'tanh',
+        })
       } else if (sel.kind === 'filter') {
         setStatus('Applying…')
         res = await runFilter(img, FILTERS.find((f) => f.id === sel.id)!.apply, { maxSize })
@@ -130,6 +138,13 @@ export default function App() {
               items={STYLES}
               activeId={sel.kind === 'style' ? sel.id : null}
               onPick={(id) => select({ kind: 'style', id })}
+              disabled={busy}
+            />
+            <ChipRow
+              label="Cartoon & anime"
+              items={CARTOON_STYLES}
+              activeId={sel.kind === 'cartoon' ? sel.id : null}
+              onPick={(id) => select({ kind: 'cartoon', id })}
               disabled={busy}
             />
             <ChipRow
@@ -224,6 +239,7 @@ export default function App() {
 
 function nameFor(sel: Selection): string {
   if (sel.kind === 'style') return STYLES.find((s) => s.id === sel.id)?.name ?? ''
+  if (sel.kind === 'cartoon') return CARTOON_STYLES.find((c) => c.id === sel.id)?.name ?? ''
   if (sel.kind === 'filter') return FILTERS.find((f) => f.id === sel.id)?.name ?? ''
   if (sel.kind === 'art') return ART_STYLES.find((a) => a.id === sel.id)?.name ?? ''
   return 'Your style'

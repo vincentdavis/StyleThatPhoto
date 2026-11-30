@@ -13,6 +13,12 @@ export interface StylizeResult {
 export interface StylizeOptions {
   /** Max long-side the model runs at. Bigger = sharper but slower. */
   maxSize?: number
+  /**
+   * Pixel normalization expected by the model.
+   *  - 'direct' (default): raw 0..255, as the fast-neural-style models want.
+   *  - 'tanh': scaled to -1..1 in, -1..1 out (AnimeGANv2 and most GANs).
+   */
+  norm?: 'direct' | 'tanh'
 }
 
 type Source = HTMLImageElement | HTMLCanvasElement | ImageBitmap
@@ -29,13 +35,13 @@ export async function stylize(
   modelUrl: string,
   opts: StylizeOptions = {},
 ): Promise<StylizeResult> {
-  const { maxSize = 768 } = opts
+  const { maxSize = 768, norm = 'direct' } = opts
   const session = await loadSession(modelUrl)
 
   const { w, h } = fitSize(dimOf(source, 'w'), dimOf(source, 'h'), maxSize)
   const original = readPixels(drawTo(source, w, h))
 
-  const input = imageDataToTensor(original)
+  const input = imageDataToTensor(original, norm)
   const inputName = session.inputNames[0]
   const outputName = session.outputNames[0]
 
@@ -45,7 +51,7 @@ export async function stylize(
 
   const out = results[outputName]
   const [, , oh, ow] = out.dims as number[]
-  const styled = tensorToImageData(out.data as Float32Array, ow, oh)
+  const styled = tensorToImageData(out.data as Float32Array, ow, oh, norm)
 
   return { styled, original, width: ow, height: oh, ep: getActiveEP(), ms }
 }
@@ -66,25 +72,32 @@ export async function runFilter(
   return { styled, original, width: w, height: h, ep: 'cpu', ms }
 }
 
-function imageDataToTensor(img: ImageData): ort.Tensor {
+function imageDataToTensor(img: ImageData, norm: 'direct' | 'tanh'): ort.Tensor {
   const { data, width, height } = img
   const size = width * height
   const f = new Float32Array(3 * size) // planar RGB (NCHW)
+  const enc = norm === 'tanh' ? (v: number) => v / 127.5 - 1 : (v: number) => v
   for (let i = 0; i < size; i++) {
-    f[i] = data[i * 4]
-    f[size + i] = data[i * 4 + 1]
-    f[2 * size + i] = data[i * 4 + 2]
+    f[i] = enc(data[i * 4])
+    f[size + i] = enc(data[i * 4 + 1])
+    f[2 * size + i] = enc(data[i * 4 + 2])
   }
   return new ort.Tensor('float32', f, [1, 3, height, width])
 }
 
-function tensorToImageData(data: Float32Array, width: number, height: number): ImageData {
+function tensorToImageData(
+  data: Float32Array,
+  width: number,
+  height: number,
+  norm: 'direct' | 'tanh',
+): ImageData {
   const size = width * height
   const out = new ImageData(width, height)
+  const dec = norm === 'tanh' ? (v: number) => (v + 1) * 127.5 : (v: number) => v
   for (let i = 0; i < size; i++) {
-    out.data[i * 4] = clamp(data[i])
-    out.data[i * 4 + 1] = clamp(data[size + i])
-    out.data[i * 4 + 2] = clamp(data[2 * size + i])
+    out.data[i * 4] = clamp(dec(data[i]))
+    out.data[i * 4 + 1] = clamp(dec(data[size + i]))
+    out.data[i * 4 + 2] = clamp(dec(data[2 * size + i]))
     out.data[i * 4 + 3] = 255
   }
   return out
