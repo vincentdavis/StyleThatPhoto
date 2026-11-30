@@ -1,0 +1,13 @@
+{
+  "name": "StyleThatPhoto",
+  "short_name": "StyleThatPhoto",
+  "description": "Neural style transfer, 100% in your browser.",
+  "start_url": ".",
+  "scope": ".",
+  "display": "standalone",
+  "background_color": "#0e0f13",
+  "theme_color": "#0e0f13",
+  "icons": [
+    { "src": "favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}

@@ -53,6 +53,13 @@ canvas, .preview img { max-width: 100%; border-radius: 10px; display: block; }
 .compare .tag.left { left: 8px; }
 .compare .tag.right { right: 8px; }
 .status { color: #9aa0aa; font-size: .85rem; min-height: 1.2em; }
+
+.spinner {
+  width: 16px; height: 16px; border-radius: 50%;
+  border: 2px solid #3a3f4d; border-top-color: #5b7cff;
+  display: inline-block; animation: spin 0.7s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
 input[type=range] { width: 200px; }
 
 .pickers { display: flex; flex-direction: column; gap: 10px; }

@@ -169,6 +169,7 @@ export default function App() {
                 Download PNG
               </button>
             )}
+            {busy && <span className="spinner" aria-label="working" />}
             <span className="status">{status}</span>
           </div>
 
