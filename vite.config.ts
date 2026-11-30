@@ -11,9 +11,12 @@ export default defineConfig(({ command }) => ({
   plugins: [
     react(),
     viteStaticCopy({
+      // Only the wasm binaries + their loader glue are fetched at runtime
+      // (wasmPaths = /ort/). The other ort.*.mjs entry bundles are ~21MB of
+      // alternate bundler entry points our app never loads — skip them.
       targets: [
         { src: 'node_modules/onnxruntime-web/dist/*.wasm', dest: 'ort' },
-        { src: 'node_modules/onnxruntime-web/dist/*.mjs', dest: 'ort' },
+        { src: 'node_modules/onnxruntime-web/dist/ort-wasm-*.mjs', dest: 'ort' },
       ],
     }),
   ],
