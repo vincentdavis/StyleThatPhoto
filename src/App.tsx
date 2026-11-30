@@ -5,6 +5,13 @@ import { CARTOON_STYLES } from './styles/cartoon'
 import { FILTERS } from './styles/filters'
 import { ART_STYLES } from './styles/art'
 import {
+  PORTRAIT_STYLES,
+  composePortrait,
+  segmentPortrait,
+  type Matte,
+  type PortraitBg,
+} from './engine/portrait'
+import {
   ADJUST_CONTROLS,
   NO_ADJUST,
   applyAdjustments,
@@ -21,6 +28,7 @@ const QUALITY = [
 type Selection =
   | { kind: 'style'; id: string }
   | { kind: 'cartoon'; id: string }
+  | { kind: 'portrait'; id: PortraitBg }
   | { kind: 'filter'; id: string }
   | { kind: 'art'; id: string }
   | { kind: 'custom' }
@@ -35,7 +43,11 @@ export default function App() {
   const [sel, setSel] = useState<Selection>({ kind: 'style', id: STYLES[0].id })
   const [customStyle, setCustomStyle] = useState<HTMLImageElement | null>(null)
   const [qualityId, setQualityId] = useState('standard')
+  const [bgAmount, setBgAmount] = useState(0.6)
   const arbWarmed = useRef(false)
+  // Cached portrait matte (keyed by source image) so switching the background
+  // effect or amount recomposes instantly without re-running segmentation.
+  const matteRef = useRef<{ img: HTMLImageElement; matte: Matte } | null>(null)
 
   const maxSize = QUALITY.find((q) => q.id === qualityId)!.maxSize
   const effectName = nameFor(sel)
@@ -79,6 +91,17 @@ export default function App() {
           maxSize,
           norm: 'tanh',
         })
+      } else if (sel.kind === 'portrait') {
+        let cached = matteRef.current
+        if (!cached || cached.img !== img) {
+          setStatus('Finding subject (first run ~10s)…')
+          const matte = await segmentPortrait(img, { maxSize })
+          cached = { img, matte }
+          matteRef.current = cached
+        }
+        const { matte } = cached
+        const styled = composePortrait(matte, sel.id, bgAmount)
+        res = { styled, original: matte.original, width: matte.width, height: matte.height, ep: matte.ep, ms: matte.ms }
       } else if (sel.kind === 'filter') {
         setStatus('Applying…')
         res = await runFilter(img, FILTERS.find((f) => f.id === sel.id)!.apply, { maxSize })
@@ -119,6 +142,29 @@ export default function App() {
     }, 'image/png')
   }
 
+  // Recompose the cached matte in place (instant) when the background effect or
+  // amount changes. Returns false if there's no matte for the current image yet.
+  const recomposePortrait = (bg: PortraitBg, amount: number): boolean => {
+    const c = matteRef.current
+    if (!c || c.img !== img) return false
+    const styled = composePortrait(c.matte, bg, amount)
+    setResult((r) => (r ? { ...r, styled } : r))
+    return true
+  }
+
+  const pickPortrait = (id: PortraitBg) => {
+    if (sel.kind === 'portrait' && recomposePortrait(id, bgAmount)) {
+      setSel({ kind: 'portrait', id })
+    } else {
+      select({ kind: 'portrait', id })
+    }
+  }
+
+  const onBgAmount = (v: number) => {
+    setBgAmount(v)
+    if (sel.kind === 'portrait') recomposePortrait(sel.id, v)
+  }
+
   const artActiveId = sel.kind === 'art' ? sel.id : sel.kind === 'custom' ? '__custom' : null
 
   return (
@@ -145,6 +191,13 @@ export default function App() {
               items={CARTOON_STYLES}
               activeId={sel.kind === 'cartoon' ? sel.id : null}
               onPick={(id) => select({ kind: 'cartoon', id })}
+              disabled={busy}
+            />
+            <ChipRow
+              label="Portrait"
+              items={PORTRAIT_STYLES}
+              activeId={sel.kind === 'portrait' ? sel.id : null}
+              onPick={(id) => pickPortrait(id as PortraitBg)}
               disabled={busy}
             />
             <ChipRow
@@ -191,6 +244,21 @@ export default function App() {
           {result ? (
             <>
               <Compare result={result} strength={strength} adjust={adjust} />
+
+              {sel.kind === 'portrait' && (
+                <div className="row" style={{ marginTop: 12 }}>
+                  <span className="sub ctrl-label">Background</span>
+                  <input
+                    type="range"
+                    min={0}
+                    max={1}
+                    step={0.01}
+                    value={bgAmount}
+                    onChange={(e) => onBgAmount(parseFloat(e.target.value))}
+                  />
+                  <span className="sub ctrl-val">{Math.round(bgAmount * 100)}%</span>
+                </div>
+              )}
 
               <div className="row" style={{ marginTop: 12 }}>
                 <span className="sub ctrl-label">Strength</span>
@@ -240,6 +308,7 @@ export default function App() {
 function nameFor(sel: Selection): string {
   if (sel.kind === 'style') return STYLES.find((s) => s.id === sel.id)?.name ?? ''
   if (sel.kind === 'cartoon') return CARTOON_STYLES.find((c) => c.id === sel.id)?.name ?? ''
+  if (sel.kind === 'portrait') return PORTRAIT_STYLES.find((p) => p.id === sel.id)?.name ?? ''
   if (sel.kind === 'filter') return FILTERS.find((f) => f.id === sel.id)?.name ?? ''
   if (sel.kind === 'art') return ART_STYLES.find((a) => a.id === sel.id)?.name ?? ''
   return 'Your style'
