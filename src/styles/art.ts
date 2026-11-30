@@ -18,4 +18,10 @@ export const ART_STYLES: ArtStyle[] = [
   { id: 'kandinsky', name: 'Composition VII', artist: 'Kandinsky', url: `${B}art/kandinsky.jpg` },
   { id: 'klimt', name: 'The Kiss', artist: 'Klimt', url: `${B}art/klimt.jpg` },
   { id: 'mucha', name: 'Zodiac', artist: 'Mucha', url: `${B}art/mucha.jpg` },
+  { id: 'sunflowers', name: 'Sunflowers', artist: 'Van Gogh', url: `${B}art/sunflowers.jpg` },
+  { id: 'lilies', name: 'Water Lilies', artist: 'Monet', url: `${B}art/lilies.jpg` },
+  { id: 'seurat', name: 'La Grande Jatte', artist: 'Seurat', url: `${B}art/seurat.jpg` },
+  { id: 'temeraire', name: 'The Téméraire', artist: 'Turner', url: `${B}art/temeraire.jpg` },
+  { id: 'bluehorses', name: 'Blue Horses', artist: 'Franz Marc', url: `${B}art/bluehorses.jpg` },
+  { id: 'hiroshige', name: 'Sudden Shower', artist: 'Hiroshige', url: `${B}art/hiroshige.jpg` },
 ]
