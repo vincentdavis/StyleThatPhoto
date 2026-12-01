@@ -330,12 +330,13 @@ export default function App() {
               onPick={(id) => select({ kind: id as 'colorize' | 'upscale' })}
               disabled={busy}
             />
-            <ChipRow
+            <TileRow
               label="Filters"
               items={FILTERS}
               activeId={sel.kind === 'filter' ? sel.id : null}
               onPick={(id) => select({ kind: 'filter', id })}
               disabled={busy}
+              prefix="filter-"
             />
             <ArtRow
               label="Art styles"
@@ -545,12 +546,15 @@ function TileRow({
   activeId,
   onPick,
   disabled,
+  prefix = '',
 }: {
   label: string
   items: { id: string; name: string }[]
   activeId: string | null
   onPick: (id: string) => void
   disabled: boolean
+  /** Optional thumbnail filename prefix, e.g. 'filter-' for filter-<id>.jpg. */
+  prefix?: string
 }) {
   return (
     <div className="chip-row art-row">
@@ -564,7 +568,7 @@ function TileRow({
             disabled={disabled}
             title={it.name}
           >
-            <img src={`${BASE}samples/thumbs/${it.id}.jpg`} alt={it.name} loading="lazy" />
+            <img src={`${BASE}samples/thumbs/${prefix}${it.id}.jpg`} alt={it.name} loading="lazy" />
             <span>{it.name}</span>
           </button>
         ))}
@@ -796,6 +800,9 @@ function formatVal(value: number, center: number): string {
 if (import.meta.env.DEV) {
   const w = window as unknown as Record<string, unknown>
   w.sttStylize = stylize
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  w.sttFilter = (img: any, id: string, opts: any) =>
+    runFilter(img, FILTERS.find((f) => f.id === id)!.apply, opts)
   w.sttArbitrary = async (content: unknown, style: unknown, opts: unknown) => {
     const { stylizeArbitrary } = await import('./engine/arbitrary')
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
