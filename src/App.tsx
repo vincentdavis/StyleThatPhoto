@@ -11,6 +11,9 @@ import {
   type Matte,
   type PortraitBg,
 } from './engine/portrait'
+import { colorize } from './engine/colorize'
+
+const COLORIZE = [{ id: 'colorize', name: 'Colorize' }]
 import {
   ADJUST_CONTROLS,
   NO_ADJUST,
@@ -29,6 +32,7 @@ type Selection =
   | { kind: 'style'; id: string }
   | { kind: 'cartoon'; id: string }
   | { kind: 'portrait'; id: PortraitBg }
+  | { kind: 'colorize' }
   | { kind: 'filter'; id: string }
   | { kind: 'art'; id: string }
   | { kind: 'custom' }
@@ -102,6 +106,9 @@ export default function App() {
         const { matte } = cached
         const styled = composePortrait(matte, sel.id, bgAmount)
         res = { styled, original: matte.original, width: matte.width, height: matte.height, ep: matte.ep, ms: matte.ms }
+      } else if (sel.kind === 'colorize') {
+        setStatus('Colorizing (first run ~10s)…')
+        res = await colorize(img, { maxSize })
       } else if (sel.kind === 'filter') {
         setStatus('Applying…')
         res = await runFilter(img, FILTERS.find((f) => f.id === sel.id)!.apply, { maxSize })
@@ -136,7 +143,7 @@ export default function App() {
       if (!blob) return
       const a = document.createElement('a')
       a.href = URL.createObjectURL(blob)
-      a.download = `stylethatphoto-${'id' in sel ? sel.id : 'custom'}.png`
+      a.download = `stylethatphoto-${'id' in sel ? sel.id : sel.kind}.png`
       a.click()
       URL.revokeObjectURL(a.href)
     }, 'image/png')
@@ -198,6 +205,13 @@ export default function App() {
               items={PORTRAIT_STYLES}
               activeId={sel.kind === 'portrait' ? sel.id : null}
               onPick={(id) => pickPortrait(id as PortraitBg)}
+              disabled={busy}
+            />
+            <ChipRow
+              label="Restore"
+              items={COLORIZE}
+              activeId={sel.kind === 'colorize' ? 'colorize' : null}
+              onPick={() => select({ kind: 'colorize' })}
               disabled={busy}
             />
             <ChipRow
@@ -309,6 +323,7 @@ function nameFor(sel: Selection): string {
   if (sel.kind === 'style') return STYLES.find((s) => s.id === sel.id)?.name ?? ''
   if (sel.kind === 'cartoon') return CARTOON_STYLES.find((c) => c.id === sel.id)?.name ?? ''
   if (sel.kind === 'portrait') return PORTRAIT_STYLES.find((p) => p.id === sel.id)?.name ?? ''
+  if (sel.kind === 'colorize') return 'Colorize'
   if (sel.kind === 'filter') return FILTERS.find((f) => f.id === sel.id)?.name ?? ''
   if (sel.kind === 'art') return ART_STYLES.find((a) => a.id === sel.id)?.name ?? ''
   return 'Your style'
