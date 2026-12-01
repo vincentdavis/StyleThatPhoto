@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { stylize, runFilter, type StylizeResult } from './engine/stylize'
 import { STYLES } from './styles/gallery'
 import { CARTOON_STYLES } from './styles/cartoon'
+import { PAINTER_STYLES } from './styles/painters'
 import { FILTERS } from './styles/filters'
 import { ART_STYLES } from './styles/art'
 import {
@@ -42,6 +43,7 @@ const QUALITY = [
 type Selection =
   | { kind: 'style'; id: string }
   | { kind: 'cartoon'; id: string }
+  | { kind: 'painter'; id: string }
   | { kind: 'portrait'; id: PortraitBg }
   | { kind: 'depth'; id: DepthKind }
   | { kind: 'colorize' }
@@ -107,6 +109,12 @@ export default function App() {
       } else if (sel.kind === 'cartoon') {
         setStatus('Cartooning…')
         res = await stylize(img, CARTOON_STYLES.find((c) => c.id === sel.id)!.model, {
+          maxSize,
+          norm: 'tanh',
+        })
+      } else if (sel.kind === 'painter') {
+        setStatus('Painting (first run ~10s)…')
+        res = await stylize(img, PAINTER_STYLES.find((p) => p.id === sel.id)!.model, {
           maxSize,
           norm: 'tanh',
         })
@@ -247,6 +255,13 @@ export default function App() {
               disabled={busy}
             />
             <ChipRow
+              label="Painters"
+              items={PAINTER_STYLES}
+              activeId={sel.kind === 'painter' ? sel.id : null}
+              onPick={(id) => select({ kind: 'painter', id })}
+              disabled={busy}
+            />
+            <ChipRow
               label="Portrait"
               items={PORTRAIT_STYLES}
               activeId={sel.kind === 'portrait' ? sel.id : null}
@@ -377,6 +392,7 @@ export default function App() {
 function nameFor(sel: Selection): string {
   if (sel.kind === 'style') return STYLES.find((s) => s.id === sel.id)?.name ?? ''
   if (sel.kind === 'cartoon') return CARTOON_STYLES.find((c) => c.id === sel.id)?.name ?? ''
+  if (sel.kind === 'painter') return PAINTER_STYLES.find((p) => p.id === sel.id)?.name ?? ''
   if (sel.kind === 'portrait') return PORTRAIT_STYLES.find((p) => p.id === sel.id)?.name ?? ''
   if (sel.kind === 'depth') return DEPTH_STYLES.find((d) => d.id === sel.id)?.name ?? ''
   if (sel.kind === 'colorize') return 'Colorize'
