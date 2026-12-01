@@ -41,6 +41,19 @@ const QUALITY = [
   { id: 'fast', name: 'Fast', maxSize: 512 },
   { id: 'standard', name: 'Standard', maxSize: 768 },
   { id: 'high', name: 'High', maxSize: 1152 },
+  { id: 'ultra', name: 'Ultra', maxSize: 1536 },
+]
+
+// Export dimensions (long side). The effect is processed at `maxSize`; the
+// finished composite is then high-quality resampled up to the chosen size on
+// download, so files can be delivered at up to 8K regardless of quality preset.
+// (Running the neural nets at 8K directly would need multi-GB activation
+// tensors and crash the browser.)
+const EXPORT_SIZES = [
+  { id: 'native', name: 'Native', px: 0 },
+  { id: '2k', name: '2K', px: 2048 },
+  { id: '4k', name: '4K', px: 3840 },
+  { id: '8k', name: '8K', px: 7680 },
 ]
 
 type Selection =
@@ -65,6 +78,7 @@ export default function App() {
   const [sel, setSel] = useState<Selection>({ kind: 'style', id: STYLES[0].id })
   const [customStyle, setCustomStyle] = useState<HTMLImageElement | null>(null)
   const [qualityId, setQualityId] = useState('standard')
+  const [exportId, setExportId] = useState('native')
   const [bgAmount, setBgAmount] = useState(0.6)
   const arbWarmed = useRef(false)
   // Cached portrait matte (keyed by source image) so switching the background
@@ -204,12 +218,15 @@ export default function App() {
 
   const download = () => {
     if (!result) return
-    const after = compose(result, strength, adjust)
+    const composed = compose(result, strength, adjust)
+    const target = EXPORT_SIZES.find((e) => e.id === exportId)!.px
+    const after = upscaleCanvas(composed, target)
     after.toBlob((blob) => {
       if (!blob) return
       const a = document.createElement('a')
       a.href = URL.createObjectURL(blob)
-      a.download = `stylethatphoto-${'id' in sel ? sel.id : sel.kind}.png`
+      const name = 'id' in sel ? sel.id : sel.kind
+      a.download = `stylethatphoto-${name}-${after.width}x${after.height}.png`
       a.click()
       URL.revokeObjectURL(a.href)
     }, 'image/png')
@@ -346,9 +363,22 @@ export default function App() {
               </select>
             </label>
             {result && (
-              <button className="ghost" onClick={download}>
-                Download PNG
-              </button>
+              <>
+                <label className="quality">
+                  <span className="sub" style={{ margin: 0 }}>Export</span>
+                  <select value={exportId} onChange={(e) => setExportId(e.target.value)}>
+                    {EXPORT_SIZES.map((e) => (
+                      <option key={e.id} value={e.id}>
+                        {e.name}
+                        {e.px ? ` · ${e.px}px` : ''}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <button className="ghost" onClick={download}>
+                  Download PNG
+                </button>
+              </>
             )}
             {busy && <span className="spinner" aria-label="working" />}
             <span className="status">{status}</span>
@@ -686,6 +716,23 @@ function composeData(result: StylizeResult, strength: number, adjust: Adjustment
     out.data[i + 3] = 255
   }
   return applyAdjustments(out, adjust)
+}
+
+/** Resample a canvas up to a target long-side for export. Only ever enlarges —
+ *  if the source already meets or exceeds the target (or target is 0/Native),
+ *  the source is returned untouched. */
+function upscaleCanvas(src: HTMLCanvasElement, longSide: number): HTMLCanvasElement {
+  const cur = Math.max(src.width, src.height)
+  if (!longSide || longSide <= cur) return src
+  const scale = longSide / cur
+  const c = document.createElement('canvas')
+  c.width = Math.round(src.width * scale)
+  c.height = Math.round(src.height * scale)
+  const ctx = c.getContext('2d')!
+  ctx.imageSmoothingEnabled = true
+  ctx.imageSmoothingQuality = 'high'
+  ctx.drawImage(src, 0, 0, c.width, c.height)
+  return c
 }
 
 function compose(result: StylizeResult, strength: number, adjust: Adjustments): HTMLCanvasElement {
