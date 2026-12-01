@@ -12,8 +12,12 @@ import {
   type PortraitBg,
 } from './engine/portrait'
 import { colorize } from './engine/colorize'
+import { upscale } from './engine/superres'
 
-const COLORIZE = [{ id: 'colorize', name: 'Colorize' }]
+const RESTORE = [
+  { id: 'colorize', name: 'Colorize' },
+  { id: 'upscale', name: 'Upscale 4×' },
+]
 import {
   ADJUST_CONTROLS,
   NO_ADJUST,
@@ -33,6 +37,7 @@ type Selection =
   | { kind: 'cartoon'; id: string }
   | { kind: 'portrait'; id: PortraitBg }
   | { kind: 'colorize' }
+  | { kind: 'upscale' }
   | { kind: 'filter'; id: string }
   | { kind: 'art'; id: string }
   | { kind: 'custom' }
@@ -109,6 +114,9 @@ export default function App() {
       } else if (sel.kind === 'colorize') {
         setStatus('Colorizing (first run ~10s)…')
         res = await colorize(img, { maxSize })
+      } else if (sel.kind === 'upscale') {
+        setStatus('Upscaling 4× (first run ~10s)…')
+        res = await upscale(img)
       } else if (sel.kind === 'filter') {
         setStatus('Applying…')
         res = await runFilter(img, FILTERS.find((f) => f.id === sel.id)!.apply, { maxSize })
@@ -209,9 +217,9 @@ export default function App() {
             />
             <ChipRow
               label="Restore"
-              items={COLORIZE}
-              activeId={sel.kind === 'colorize' ? 'colorize' : null}
-              onPick={() => select({ kind: 'colorize' })}
+              items={RESTORE}
+              activeId={sel.kind === 'colorize' ? 'colorize' : sel.kind === 'upscale' ? 'upscale' : null}
+              onPick={(id) => select({ kind: id as 'colorize' | 'upscale' })}
               disabled={busy}
             />
             <ChipRow
@@ -324,6 +332,7 @@ function nameFor(sel: Selection): string {
   if (sel.kind === 'cartoon') return CARTOON_STYLES.find((c) => c.id === sel.id)?.name ?? ''
   if (sel.kind === 'portrait') return PORTRAIT_STYLES.find((p) => p.id === sel.id)?.name ?? ''
   if (sel.kind === 'colorize') return 'Colorize'
+  if (sel.kind === 'upscale') return 'Upscale 4×'
   if (sel.kind === 'filter') return FILTERS.find((f) => f.id === sel.id)?.name ?? ''
   if (sel.kind === 'art') return ART_STYLES.find((a) => a.id === sel.id)?.name ?? ''
   return 'Your style'
