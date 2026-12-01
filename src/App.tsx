@@ -13,6 +13,13 @@ import {
 } from './engine/portrait'
 import { colorize } from './engine/colorize'
 import { upscale } from './engine/superres'
+import {
+  DEPTH_STYLES,
+  estimateDepth,
+  composeDepth,
+  type DepthMap,
+  type DepthKind,
+} from './engine/depth'
 
 const RESTORE = [
   { id: 'colorize', name: 'Colorize' },
@@ -36,6 +43,7 @@ type Selection =
   | { kind: 'style'; id: string }
   | { kind: 'cartoon'; id: string }
   | { kind: 'portrait'; id: PortraitBg }
+  | { kind: 'depth'; id: DepthKind }
   | { kind: 'colorize' }
   | { kind: 'upscale' }
   | { kind: 'filter'; id: string }
@@ -57,6 +65,8 @@ export default function App() {
   // Cached portrait matte (keyed by source image) so switching the background
   // effect or amount recomposes instantly without re-running segmentation.
   const matteRef = useRef<{ img: HTMLImageElement; matte: Matte } | null>(null)
+  // Cached depth map (same recompose-instantly trick as the portrait matte).
+  const depthRef = useRef<{ img: HTMLImageElement; map: DepthMap } | null>(null)
 
   const maxSize = QUALITY.find((q) => q.id === qualityId)!.maxSize
   const effectName = nameFor(sel)
@@ -111,6 +121,17 @@ export default function App() {
         const { matte } = cached
         const styled = composePortrait(matte, sel.id, bgAmount)
         res = { styled, original: matte.original, width: matte.width, height: matte.height, ep: matte.ep, ms: matte.ms }
+      } else if (sel.kind === 'depth') {
+        let cached = depthRef.current
+        if (!cached || cached.img !== img) {
+          setStatus('Estimating depth (first run ~10s)…')
+          const map = await estimateDepth(img, { maxSize })
+          cached = { img, map }
+          depthRef.current = cached
+        }
+        const { map } = cached
+        const styled = composeDepth(map, sel.id, bgAmount)
+        res = { styled, original: map.original, width: map.width, height: map.height, ep: map.ep, ms: map.ms }
       } else if (sel.kind === 'colorize') {
         setStatus('Colorizing (first run ~10s)…')
         res = await colorize(img, { maxSize })
@@ -175,9 +196,26 @@ export default function App() {
     }
   }
 
+  const recomposeDepth = (kind: DepthKind, amount: number): boolean => {
+    const c = depthRef.current
+    if (!c || c.img !== img) return false
+    const styled = composeDepth(c.map, kind, amount)
+    setResult((r) => (r ? { ...r, styled } : r))
+    return true
+  }
+
+  const pickDepth = (id: DepthKind) => {
+    if (sel.kind === 'depth' && recomposeDepth(id, bgAmount)) {
+      setSel({ kind: 'depth', id })
+    } else {
+      select({ kind: 'depth', id })
+    }
+  }
+
   const onBgAmount = (v: number) => {
     setBgAmount(v)
     if (sel.kind === 'portrait') recomposePortrait(sel.id, v)
+    else if (sel.kind === 'depth') recomposeDepth(sel.id, v)
   }
 
   const artActiveId = sel.kind === 'art' ? sel.id : sel.kind === 'custom' ? '__custom' : null
@@ -213,6 +251,13 @@ export default function App() {
               items={PORTRAIT_STYLES}
               activeId={sel.kind === 'portrait' ? sel.id : null}
               onPick={(id) => pickPortrait(id as PortraitBg)}
+              disabled={busy}
+            />
+            <ChipRow
+              label="Depth effects"
+              items={DEPTH_STYLES}
+              activeId={sel.kind === 'depth' ? sel.id : null}
+              onPick={(id) => pickDepth(id as DepthKind)}
               disabled={busy}
             />
             <ChipRow
@@ -267,9 +312,11 @@ export default function App() {
             <>
               <Compare result={result} strength={strength} adjust={adjust} />
 
-              {sel.kind === 'portrait' && (
+              {(sel.kind === 'portrait' || sel.kind === 'depth') && (
                 <div className="row" style={{ marginTop: 12 }}>
-                  <span className="sub ctrl-label">Background</span>
+                  <span className="sub ctrl-label">
+                    {sel.kind === 'depth' ? 'Effect' : 'Background'}
+                  </span>
                   <input
                     type="range"
                     min={0}
@@ -331,6 +378,7 @@ function nameFor(sel: Selection): string {
   if (sel.kind === 'style') return STYLES.find((s) => s.id === sel.id)?.name ?? ''
   if (sel.kind === 'cartoon') return CARTOON_STYLES.find((c) => c.id === sel.id)?.name ?? ''
   if (sel.kind === 'portrait') return PORTRAIT_STYLES.find((p) => p.id === sel.id)?.name ?? ''
+  if (sel.kind === 'depth') return DEPTH_STYLES.find((d) => d.id === sel.id)?.name ?? ''
   if (sel.kind === 'colorize') return 'Colorize'
   if (sel.kind === 'upscale') return 'Upscale 4×'
   if (sel.kind === 'filter') return FILTERS.find((f) => f.id === sel.id)?.name ?? ''
