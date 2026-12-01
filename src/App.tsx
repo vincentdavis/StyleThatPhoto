@@ -288,21 +288,21 @@ export default function App() {
       {img && (
         <div className="panel">
           <div className="pickers">
-            <ChipRow
+            <TileRow
               label="Neural styles"
               items={STYLES}
               activeId={sel.kind === 'style' ? sel.id : null}
               onPick={(id) => select({ kind: 'style', id })}
               disabled={busy}
             />
-            <ChipRow
+            <TileRow
               label="Cartoon & anime"
               items={CARTOON_STYLES}
               activeId={sel.kind === 'cartoon' ? sel.id : null}
               onPick={(id) => select({ kind: 'cartoon', id })}
               disabled={busy}
             />
-            <ChipRow
+            <TileRow
               label="Painters"
               items={PAINTER_STYLES}
               activeId={sel.kind === 'painter' ? sel.id : null}
@@ -530,6 +530,42 @@ function ChipRow({
             disabled={disabled}
           >
             {it.name}
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+// Like ChipRow but with a thumbnail of the effect applied to a sample photo
+// (public/samples/thumbs/<id>.jpg), matching the Art styles tiles.
+function TileRow({
+  label,
+  items,
+  activeId,
+  onPick,
+  disabled,
+}: {
+  label: string
+  items: { id: string; name: string }[]
+  activeId: string | null
+  onPick: (id: string) => void
+  disabled: boolean
+}) {
+  return (
+    <div className="chip-row art-row">
+      <span className="sub chip-row-label">{label}</span>
+      <div className="art-tiles">
+        {items.map((it) => (
+          <button
+            key={it.id}
+            className={'art-tile' + (it.id === activeId ? ' active' : '')}
+            onClick={() => onPick(it.id)}
+            disabled={disabled}
+            title={it.name}
+          >
+            <img src={`${BASE}samples/thumbs/${it.id}.jpg`} alt={it.name} loading="lazy" />
+            <span>{it.name}</span>
           </button>
         ))}
       </div>
