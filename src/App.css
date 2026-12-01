@@ -110,3 +110,30 @@ button.link {
 
 .grid { display: grid; grid-template-columns: 1fr; gap: 16px; }
 @media (min-width: 720px) { .grid.two { grid-template-columns: 1fr 1fr; } }
+
+/* --- Showcase gallery (home page) --- */
+.showcase-head { display: flex; flex-direction: column; gap: 4px; margin-bottom: 16px; }
+.showcase-head strong { font-size: 1.05rem; }
+.showcase-group { display: flex; align-items: flex-start; gap: 12px; margin: 14px 0; }
+.showcase-group .chip-row-label { padding-top: 6px; }
+.showcase-grid {
+  display: grid; gap: 8px; flex: 1;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+}
+.showcase-tile {
+  background: #23262f; border: 1px solid #2f3340; border-radius: 10px;
+  overflow: hidden; cursor: pointer; padding: 0; display: flex; flex-direction: column;
+  transition: border-color .12s, transform .12s;
+}
+.showcase-tile:hover:not(:disabled) { border-color: #5b7cff; transform: translateY(-2px); }
+.showcase-tile:disabled { opacity: .55; cursor: default; }
+.showcase-tile img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; display: block; }
+.showcase-tile span {
+  font-size: .72rem; color: #cdd2db; padding: 5px 6px; text-align: center;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.showcase-credit { margin: 18px 0 0; font-size: .78rem; }
+@media (max-width: 560px) {
+  .showcase-group { flex-direction: column; gap: 4px; }
+  .showcase-grid { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); }
+}

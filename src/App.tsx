@@ -32,7 +32,10 @@ import {
   applyAdjustments,
   type Adjustments,
 } from './engine/adjust'
+import { SHOWCASE, SHOWCASE_CATEGORIES, type ShowcaseItem } from './showcase'
 import './App.css'
+
+const BASE = import.meta.env.BASE_URL
 
 const QUALITY = [
   { id: 'fast', name: 'Fast', maxSize: 512 },
@@ -69,6 +72,8 @@ export default function App() {
   const matteRef = useRef<{ img: HTMLImageElement; matte: Matte } | null>(null)
   // Cached depth map (same recompose-instantly trick as the portrait matte).
   const depthRef = useRef<{ img: HTMLImageElement; map: DepthMap } | null>(null)
+  // Set when a showcase tile loads a photo: auto-run once the image is ready.
+  const autoRunRef = useRef(false)
 
   const maxSize = QUALITY.find((q) => q.id === qualityId)!.maxSize
   const effectName = nameFor(sel)
@@ -96,6 +101,21 @@ export default function App() {
       select({ kind: 'custom' })
     }
     el.src = URL.createObjectURL(file)
+  }
+
+  const pickSample = async (item: ShowcaseItem) => {
+    try {
+      let el = await loadImage(`${BASE}samples/sources/${item.src}.jpg`)
+      if (item.gray) el = await grayscale(el)
+      setSel(item.sel as Selection)
+      setResult(null)
+      setStatus('')
+      autoRunRef.current = true
+      setImg(el)
+      window.scrollTo({ top: 0, behavior: 'smooth' })
+    } catch {
+      setStatus('Could not load sample')
+    }
   }
 
   const run = async () => {
@@ -173,6 +193,15 @@ export default function App() {
     }
   }
 
+  // Auto-run once a showcase-loaded image is in place (sel is already set).
+  useEffect(() => {
+    if (img && autoRunRef.current) {
+      autoRunRef.current = false
+      run()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [img])
+
   const download = () => {
     if (!result) return
     const after = compose(result, strength, adjust)
@@ -236,6 +265,8 @@ export default function App() {
       <div className="panel">
         <Dropzone onFile={onFile} />
       </div>
+
+      {!img && <Showcase onPick={pickSample} disabled={busy} />}
 
       {img && (
         <div className="panel">
@@ -400,6 +431,48 @@ function nameFor(sel: Selection): string {
   if (sel.kind === 'filter') return FILTERS.find((f) => f.id === sel.id)?.name ?? ''
   if (sel.kind === 'art') return ART_STYLES.find((a) => a.id === sel.id)?.name ?? ''
   return 'Your style'
+}
+
+function Showcase({
+  onPick,
+  disabled,
+}: {
+  onPick: (item: ShowcaseItem) => void
+  disabled: boolean
+}) {
+  return (
+    <div className="panel showcase">
+      <div className="showcase-head">
+        <strong>See every effect</strong>
+        <span className="sub" style={{ margin: 0 }}>
+          Open-access sample photos. Click any example to try it on that photo.
+        </span>
+      </div>
+      {SHOWCASE_CATEGORIES.map((cat) => (
+        <div className="showcase-group" key={cat}>
+          <span className="sub chip-row-label">{cat}</span>
+          <div className="showcase-grid">
+            {SHOWCASE.filter((s) => s.category === cat).map((s) => (
+              <button
+                key={s.slug}
+                className="showcase-tile"
+                onClick={() => onPick(s)}
+                disabled={disabled}
+                title={`Try ${s.label} on this photo`}
+              >
+                <img src={`${BASE}samples/showcase/${s.slug}.jpg`} alt={`${s.label} example`} loading="lazy" />
+                <span>{s.label}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      ))}
+      <p className="sub showcase-credit">
+        Sample photos via Lorem Picsum (Unsplash License, free to use). Effects run
+        entirely in your browser.
+      </p>
+    </div>
+  )
 }
 
 function ChipRow({
@@ -588,6 +661,17 @@ function loadImage(src: string): Promise<HTMLImageElement> {
     i.onerror = () => rej(new Error('failed to load ' + src))
     i.src = src
   })
+}
+
+/** Desaturated copy of an image (used so the Colorize sample starts grayscale). */
+function grayscale(img: HTMLImageElement): Promise<HTMLImageElement> {
+  const c = document.createElement('canvas')
+  c.width = img.naturalWidth
+  c.height = img.naturalHeight
+  const ctx = c.getContext('2d')!
+  ctx.filter = 'grayscale(1)'
+  ctx.drawImage(img, 0, 0)
+  return loadImage(c.toDataURL('image/jpeg', 0.9))
 }
 
 /** Per-pixel blend of styled over original by strength, then adjustments. */
